@@ -3,7 +3,13 @@
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from airthings import Airthings, AirthingsDevice, AirthingsError
+from airthings import (
+    Airthings,
+    AirthingsDevice,
+    AirthingsError,
+    AirthingsRateLimit,
+    AirthingsRateLimitError,
+)
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
@@ -134,3 +140,63 @@ async def test_polls_at_fixed_interval_after_update_failure(
     assert await _polled_after(hass, freezer, mock_airthings_client, 225)
 
     assert await _polled_after(hass, freezer, mock_airthings_client, 360)
+
+
+@pytest.mark.parametrize(
+    ("remaining", "delay"),
+    [
+        pytest.param(24, 225, id="enough_requests_remaining"),
+        pytest.param(23, 360, id="few_requests_remaining"),
+    ],
+)
+async def test_polls_at_fixed_interval_when_rate_limit_is_low(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_airthings_client: Airthings,
+    mock_airthings_device: AirthingsDevice,
+    freezer: FrozenDateTimeFactory,
+    remaining: int,
+    delay: int,
+) -> None:
+    """Test polling slows down below a fifth of the request limit."""
+    freezer.move_to(NOW)
+    _set_recorded(
+        mock_airthings_client, mock_airthings_device, NOW - timedelta(seconds=120)
+    )
+    mock_airthings_client.rate_limit = AirthingsRateLimit(
+        limit=120, remaining=remaining, reset=NOW + timedelta(hours=1)
+    )
+    await setup_integration(hass, mock_config_entry)
+
+    assert await _polled_after(hass, freezer, mock_airthings_client, delay)
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "delay"),
+    [
+        pytest.param(600, 600, id="retry_after"),
+        pytest.param(None, 360, id="no_retry_after"),
+    ],
+)
+async def test_waits_after_rate_limit_is_exceeded(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_airthings_client: Airthings,
+    mock_airthings_device: AirthingsDevice,
+    freezer: FrozenDateTimeFactory,
+    retry_after: int | None,
+    delay: int,
+) -> None:
+    """Test the next poll waits as long as the cloud asks for."""
+    freezer.move_to(NOW)
+    _set_recorded(
+        mock_airthings_client, mock_airthings_device, NOW - timedelta(seconds=120)
+    )
+    await setup_integration(hass, mock_config_entry)
+
+    mock_airthings_client.update_devices.side_effect = AirthingsRateLimitError(
+        retry_after
+    )
+    assert await _polled_after(hass, freezer, mock_airthings_client, 225)
+
+    assert await _polled_after(hass, freezer, mock_airthings_client, delay)
