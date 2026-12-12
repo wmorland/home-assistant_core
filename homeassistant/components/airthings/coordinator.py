@@ -49,6 +49,7 @@ class AirthingsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, AirthingsDe
         try:
             devices: dict[str, AirthingsDevice] = await self.airthings.update_devices()
         except AirthingsError as err:
+            self.update_interval = SCAN_INTERVAL
             raise UpdateFailed(f"Unable to fetch data: {err}") from err
         self.update_interval = self._next_update_interval(devices)
         return devices

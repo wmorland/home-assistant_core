@@ -3,7 +3,7 @@
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from airthings import Airthings, AirthingsDevice
+from airthings import Airthings, AirthingsDevice, AirthingsError
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
@@ -114,3 +114,23 @@ async def test_sample_interval_is_inferred_from_recorded_times(
     assert await _polled_after(hass, freezer, mock_airthings_client, 238)
 
     assert await _polled_after(hass, freezer, mock_airthings_client, 45)
+
+
+async def test_polls_at_fixed_interval_after_update_failure(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_airthings_client: Airthings,
+    mock_airthings_device: AirthingsDevice,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test a failed update is retried at the fixed interval."""
+    freezer.move_to(NOW)
+    _set_recorded(
+        mock_airthings_client, mock_airthings_device, NOW - timedelta(seconds=120)
+    )
+    await setup_integration(hass, mock_config_entry)
+
+    mock_airthings_client.update_devices.side_effect = AirthingsError("boom")
+    assert await _polled_after(hass, freezer, mock_airthings_client, 225)
+
+    assert await _polled_after(hass, freezer, mock_airthings_client, 360)
