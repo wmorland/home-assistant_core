@@ -50,6 +50,7 @@ def mock_airthings_client(
         autospec=True,
     ) as mock_airthings:
         client = mock_airthings.return_value
+        client.rate_limit = None
         client.update_devices.return_value = {
             mock_airthings_device.device_id: mock_airthings_device
         }

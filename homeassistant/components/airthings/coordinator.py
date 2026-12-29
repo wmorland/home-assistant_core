@@ -23,6 +23,8 @@ MIN_SCAN_INTERVAL = timedelta(seconds=45)
 DEFAULT_SAMPLE_INTERVAL = timedelta(minutes=5)
 # Time a sample needs to become available in the cloud after it is recorded
 UPLOAD_MARGIN = timedelta(seconds=45)
+# Share of the hourly request limit below which polling slows down
+LOW_RATE_LIMIT = 0.2
 
 type AirthingsConfigEntry = ConfigEntry[AirthingsDataUpdateCoordinator]
 
@@ -66,6 +68,12 @@ class AirthingsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, AirthingsDe
 
     def _next_update_interval(self, devices: dict[str, AirthingsDevice]) -> timedelta:
         """Return the time until the next sample of a device is expected."""
+        rate_limit = self.airthings.rate_limit
+        if (
+            rate_limit is not None
+            and rate_limit.remaining < rate_limit.limit * LOW_RATE_LIMIT
+        ):
+            return SCAN_INTERVAL
         now = dt_util.utcnow()
         delays: list[timedelta] = []
         for device_id, device in devices.items():
