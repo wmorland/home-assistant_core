@@ -1,8 +1,5 @@
 """The Airthings integration."""
 
-from datetime import timedelta
-import logging
-
 from airthings import Airthings
 
 from homeassistant.const import CONF_ID, Platform
@@ -12,10 +9,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .const import CONF_SECRET
 from .coordinator import AirthingsConfigEntry, AirthingsDataUpdateCoordinator
 
-_LOGGER = logging.getLogger(__name__)
-
 PLATFORMS: list[Platform] = [Platform.SENSOR]
-SCAN_INTERVAL = timedelta(minutes=6)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AirthingsConfigEntry) -> None:
