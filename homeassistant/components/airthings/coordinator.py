@@ -3,7 +3,12 @@
 from datetime import timedelta
 import logging
 
-from airthings import Airthings, AirthingsDevice, AirthingsError
+from airthings import (
+    Airthings,
+    AirthingsDevice,
+    AirthingsError,
+    AirthingsRateLimitError,
+)
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -41,5 +46,9 @@ class AirthingsDataUpdateCoordinator(DataUpdateCoordinator[dict[str, AirthingsDe
         """Get the latest data from Airthings."""
         try:
             return await self.airthings.update_devices()  # type: ignore[no-any-return]
+        except AirthingsRateLimitError as err:
+            raise UpdateFailed(
+                f"Unable to fetch data: {err}", retry_after=err.retry_after
+            ) from err
         except AirthingsError as err:
             raise UpdateFailed(f"Unable to fetch data: {err}") from err
